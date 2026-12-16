@@ -4,6 +4,30 @@ Audit every project on a Vercel team and apply Deployment Protection and pause c
 
 Runs natively on Node.js 22.18+ / 24+ TypeScript with no build step.
 
+## Workflow
+
+```mermaid
+flowchart TD
+    A[Run plan mode] --> B[Collect team & project posture via Vercel API]
+    B --> B1["Team, members, Access Groups, projects, domains"]
+    B --> B2["Deployments, last commit, audit events, storage"]
+    B --> B3["Observability Plus traffic (last 30d)"]
+    B1 & B2 & B3 --> C[Evaluate heuristics: strict or domain policy]
+    C --> D[Write editable YAML plan + print summary table]
+    D --> E[Manual review & edit state / protection in YAML]
+    E --> F[Run apply mode with plan.yaml]
+    F --> G[Re-fetch live team state & compute diff]
+    G --> H{Changes needed?}
+    H -- No --> I[Exit: already at target]
+    H -- Yes --> J{--dry-run?}
+    J -- Yes --> K[Print diff & exit without mutating]
+    J -- No --> L{Confirmed? TTY 'apply' or --yes}
+    L -- No --> M[Abort with zero mutations]
+    L -- Yes --> N[1. PATCH Deployment Protection first]
+    N --> O[2. POST pause / unpause if state changed]
+    O --> P[Print per-project results & summary]
+```
+
 ## Requirements
 
 - Node.js 22.18+ (or 24+)
@@ -88,6 +112,22 @@ node team-project-inventory.ts apply my-team-plan.yaml --yes
 - **Pause vs active:** Recommends `paused` when a project is already paused, or when its last deployment is older than `--stale-days` (default `90`, or zero deployments) and Observability Plus reports `0` requests in `--access-days` (or Observability Plus is unavailable and the project has no custom domain). Projects in `--allow-public` or `--keep-active` are kept `active`.
 - **Lockdown (`--policy strict`, default):** Recommends `all` for every project except names in `--allow-public` (which get `standard`). Unlisted projects with public-looking custom domains are flagged in `review_notes`.
 - **Lockdown (`--policy domain`):** Recommends `standard` for active projects with a non-`.vercel.app` custom domain that does not match non-production subdomain patterns (`dev`, `staging`, `test`, `preview`, `internal`, `poc`, `demo`, etc.); everything else gets `all`.
+
+## Project structure
+
+```text
+team-project-inventory.ts   CLI entrypoint (dispatches plan / apply)
+lib/
+  types.ts                  Shared domain and plan types
+  cli.ts                    Argument parsing and --help text
+  client.ts                 Auth/CLI OAuth refresh, retry, fetch, SDK fallback helpers
+  collectors.ts             Read-only Vercel API collectors and normalizers
+  heuristics.ts             Pure pause and Deployment Protection policy engine
+  formatters.ts             Edit-first YAML, table, CSV, and apply diff renderers
+  plan.ts                   plan mode orchestration
+  apply.ts                  apply mode validation, live diff, confirmation, and mutations
+AGENTS.md                   Repository conventions and agent instructions
+```
 
 ## Options
 
